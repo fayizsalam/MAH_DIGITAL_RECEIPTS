@@ -1,194 +1,671 @@
+const logoutBtn = document.getElementById("logout");
 
-const form = document.getElementById("receipt-form");
-const list = document.getElementById("receipt-list");
-const message = document.getElementById("form-message");
-const dateInput = form.elements.receiptDate;
+const showCreateTab = document.getElementById("show-create-tab");
+const showHistoryTab = document.getElementById("show-history-tab");
+const showUsersTab = document.getElementById("show-users-tab");
 
-dateInput.value = new Date().toLocaleDateString("en-CA");
+const createTab = document.getElementById("create-tab");
+const historyTab = document.getElementById("history-tab");
+const usersTab = document.getElementById("users-tab");
 
-function escapeHtml(value) {
-  return String(value ?? "").replace(/[&<>"']/g, c => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#39;"
-  }[c]));
-}
+// Receipt creation & preview elements
+const receiptForm = document.getElementById("receipt-form");
+const formMessage = document.getElementById("form-message");
+const savedReceiptPanel = document.getElementById("saved-receipt-panel");
+const printReceiptBtn = document.getElementById("print-receipt");
+const closeReceiptBtn = document.getElementById("close-receipt");
 
-function money(value) {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR"
-  }).format(value);
-}
+const previewReceiptNo = document.getElementById("preview-receipt-no");
+const previewDate = document.getElementById("preview-date");
+const previewName = document.getElementById("preview-name");
+const previewPlace = document.getElementById("preview-place");
+const previewAmount = document.getElementById("preview-amount");
 
-function displayDate(value) {
-  if (!value) return "";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? value
-    : date.toLocaleDateString("en-IN");
-}
+// Receipt history & admin modify elements
+const receiptListEl = document.getElementById("receipt-list");
+const searchInput = document.getElementById("search");
+const searchButton = document.getElementById("search-button");
 
-function showReceipt(receipt) {
-  document.getElementById("preview-receipt-no").textContent =
-    receipt.receiptNo || "";
+const editReceiptForm = document.getElementById("edit-receipt-form");
+const editReceiptNo = document.getElementById("edit-receipt-no");
+const editReceiptIdInput = document.getElementById("edit-receipt-id");
+const editReceiptDateInput = document.getElementById("edit-receipt-date");
+const editReceiptNameInput = document.getElementById("edit-receipt-name");
+const editReceiptPlaceInput = document.getElementById("edit-receipt-place");
+const editReceiptAmountInput = document.getElementById("edit-receipt-amount");
+const editReceiptStatusSelect = document.getElementById("edit-receipt-status");
+const editReceiptNotesInput = document.getElementById("edit-receipt-notes");
+const cancelEditReceiptBtn = document.getElementById("cancel-edit-receipt-btn");
+const editReceiptMessage = document.getElementById("edit-receipt-message");
 
-  document.getElementById("preview-date").textContent =
-    displayDate(receipt.receiptDate);
+// Admin user management elements
+const createUserForm = document.getElementById("create-user-form");
+const userFormMessage = document.getElementById("user-form-message");
+const userListEl = document.getElementById("user-list");
+const refreshUsersBtn = document.getElementById("refresh-users-btn");
+const resetPasswordForm = document.getElementById("reset-password-form");
+const resetTargetUsername = document.getElementById("reset-target-username");
+const resetUserIdInput = document.getElementById("reset-user-id");
+const cancelResetBtn = document.getElementById("cancel-reset-btn");
+const resetPasswordMessage = document.getElementById("reset-password-message");
 
-  document.getElementById("preview-name").textContent =
-    receipt.name || "";
+let currentUser = null;
+let loadedReceipts = [];
 
-  document.getElementById("preview-place").textContent =
-    receipt.place || "";
-
-  document.getElementById("preview-amount").textContent =
-    money(receipt.amount);
-
-  const panel = document.getElementById("saved-receipt-panel");
-  panel.hidden = false;
-  panel.scrollIntoView({ behavior: "smooth", block: "start" });
-}
-
-async function loadReceipts() {
-  const q = document.getElementById("search").value.trim();
-  list.innerHTML = '<p class="muted">Loading…</p>';
-
+async function getCurrentUser() {
+  if (currentUser) return currentUser;
   try {
-    const r = await fetch(`/api/receipts?q=${encodeURIComponent(q)}`);
-
-    if (r.status === 401) {
-      location.href = "/";
-      return;
+    const res = await fetch("/api/auth/me", { credentials: "same-origin" });
+    if (res.status === 401) {
+      window.location.href = "/";
+      return null;
     }
-
-    const data = await r.json();
-    if (!r.ok) throw new Error(data.error);
-
-    if (!data.receipts.length) {
-      list.innerHTML = '<p class="muted empty">No receipts found.</p>';
-      return;
-    }
-
-    list.innerHTML = data.receipts.map(x => `
-      <article class="receipt-item">
-        <div class="receipt-main">
-          <div class="receipt-title">${escapeHtml(x.name)}</div>
-          <div class="receipt-meta">
-            ${escapeHtml(x.receiptNo)} ·
-            ${displayDate(x.receiptDate)} ·
-            ${escapeHtml(x.place || "—")}
-          </div>
-        </div>
-        <div class="receipt-side">
-          <strong>${money(x.amount)}</strong>
-          <span class="status ${x.status === "Paid" ? "paid" : "pending"}">
-            ${escapeHtml(x.status)}
-          </span>
-        </div>
-      </article>
-    `).join("");
-
-  } catch (e) {
-    list.innerHTML = `<p class="error">${escapeHtml(e.message)}</p>`;
+    if (!res.ok) return null;
+    const data = await res.json();
+    currentUser = data.user || data || null;
+    return currentUser;
+  } catch {
+    return null;
   }
 }
 
-form.addEventListener("submit", async e => {
-  e.preventDefault();
+function isAdminUser() {
+  return Boolean(currentUser && String(currentUser.role || "").toLowerCase() === "admin");
+}
 
-  const button = form.querySelector("button[type=submit]");
-  button.disabled = true;
-  button.textContent = "Saving…";
-  message.textContent = "";
+function setActiveTab(activeBtn, activePanel) {
+  [showCreateTab, showHistoryTab, showUsersTab].forEach((btn) => {
+    if (btn) btn.classList.toggle("active", btn === activeBtn);
+  });
+  [createTab, historyTab, usersTab].forEach((panel) => {
+    if (panel) panel.hidden = panel !== activePanel;
+  });
+}
 
-  const data = Object.fromEntries(new FormData(form).entries());
+function formatDate(value) {
+  if (!value) return "";
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-IN");
+}
+
+function formatDateInput(value) {
+  if (!value) return "";
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? "" : d.toISOString().slice(0, 10);
+}
+
+function formatAmount(value) {
+  const num = Number(value);
+  return Number.isFinite(num) ? `₹${num.toFixed(2)}` : "";
+}
+
+function openReceiptPreview(receipt) {
+  if (!savedReceiptPanel || !receipt) return;
+  if (previewReceiptNo) previewReceiptNo.textContent = receipt.receiptNo || "";
+  if (previewDate) previewDate.textContent = formatDate(receipt.receiptDate);
+  if (previewName) previewName.textContent = receipt.name || "";
+  if (previewPlace) previewPlace.textContent = receipt.place || "";
+  if (previewAmount) previewAmount.textContent = formatAmount(receipt.amount);
+  savedReceiptPanel.hidden = false;
+  savedReceiptPanel.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+function openEditReceiptForm(receipt) {
+  if (!isAdminUser() || !editReceiptForm || !receipt) return;
+  const id = receipt._id || receipt.id || "";
+
+  editReceiptForm.reset();
+  if (editReceiptIdInput) editReceiptIdInput.value = id;
+  if (editReceiptNo) editReceiptNo.textContent = receipt.receiptNo ? `(${receipt.receiptNo})` : "";
+  if (editReceiptDateInput) editReceiptDateInput.value = formatDateInput(receipt.receiptDate);
+  if (editReceiptNameInput) editReceiptNameInput.value = receipt.name || "";
+  if (editReceiptPlaceInput) editReceiptPlaceInput.value = receipt.place || "";
+  if (editReceiptAmountInput) editReceiptAmountInput.value = receipt.amount ?? "";
+  if (editReceiptStatusSelect) editReceiptStatusSelect.value = receipt.status || "Paid";
+  if (editReceiptNotesInput) editReceiptNotesInput.value = receipt.notes || "";
+  if (editReceiptMessage) {
+    editReceiptMessage.textContent = "";
+    editReceiptMessage.className = "message";
+  }
+
+  editReceiptForm.hidden = false;
+  editReceiptForm.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+async function deleteReceipt(receipt) {
+  if (!isAdminUser() || !receipt) return;
+  const id = receipt._id || receipt.id;
+  if (!id) return;
+
+  const label = receipt.receiptNo ? `receipt ${receipt.receiptNo}` : "this receipt";
+  if (!window.confirm(`Delete ${label}? This cannot be undone.`)) return;
 
   try {
-    const r = await fetch("/api/receipts", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(data)
+    const res = await fetch(`/api/receipts/${encodeURIComponent(id)}`, {
+      method: "DELETE",
+      credentials: "same-origin"
     });
 
-    const result = await r.json();
-
-    if (!r.ok) {
-      throw new Error(result.error || "Could not save receipt.");
+    if (res.status === 401) {
+      window.location.href = "/";
+      return;
     }
 
-    message.textContent =
-      `Saved successfully: ${result.receipt.receiptNo}`;
-    message.className = "message success";
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      window.alert(data.error || "Could not delete receipt.");
+      return;
+    }
 
-    showReceipt(result.receipt);
+    if (editReceiptForm && editReceiptIdInput && editReceiptIdInput.value === String(id)) {
+      editReceiptForm.reset();
+      editReceiptForm.hidden = true;
+    }
 
-    form.elements.name.value = "";
-    form.elements.place.value = "";
-    form.elements.amount.value = "";
-    form.elements.notes.value = "";
-
-    await loadReceipts();
-
-  } catch (err) {
-    message.textContent = err.message;
-    message.className = "message error";
-
-  } finally {
-    button.disabled = false;
-    button.textContent = "Save receipt";
+    await loadReceipts(searchInput ? searchInput.value.trim() : "");
+  } catch {
+    window.alert("Network error while deleting receipt.");
   }
-});
+}
 
-document.getElementById("search-button")
-  .addEventListener("click", loadReceipts);
+async function loadReceipts(query = "") {
+  if (!receiptListEl) return;
+  receiptListEl.innerHTML = '<p class="muted">Loading receipts…</p>';
 
-document.getElementById("search")
-  .addEventListener("keydown", e => {
-    if (e.key === "Enter") loadReceipts();
+  try {
+    await getCurrentUser();
+    const admin = isAdminUser();
+
+    const url = query
+      ? `/api/receipts?q=${encodeURIComponent(query)}`
+      : "/api/receipts";
+    const res = await fetch(url, { credentials: "same-origin" });
+
+    if (res.status === 401) {
+      window.location.href = "/";
+      return;
+    }
+
+    const data = await res.json();
+    if (!res.ok) {
+      receiptListEl.innerHTML = `<p class="message">${data.error || "Could not load receipts."}</p>`;
+      return;
+    }
+
+    const receipts = Array.isArray(data) ? data : data.receipts || [];
+    loadedReceipts = receipts;
+
+    if (!receipts.length) {
+      receiptListEl.innerHTML = '<p class="muted">No receipts found.</p>';
+      return;
+    }
+
+    receiptListEl.innerHTML = "";
+
+    const responsiveWrapper = document.createElement("div");
+    responsiveWrapper.className = "table-responsive";
+
+    const table = document.createElement("table");
+    table.className = "receipt-table";
+
+    const thead = document.createElement("thead");
+    const headerRow = document.createElement("tr");
+    const headers = ["Receipt No", "Date", "Name", "Place", "Amount", "Status", "Actions"];
+    headers.forEach((label) => {
+      const th = document.createElement("th");
+      th.scope = "col";
+      th.textContent = label;
+      headerRow.append(th);
+    });
+    thead.append(headerRow);
+    table.append(thead);
+
+    const tbody = document.createElement("tbody");
+    let totalAmount = 0;
+
+    receipts.forEach((r) => {
+      const numericAmount = Number(r.amount);
+      if (Number.isFinite(numericAmount)) {
+        totalAmount += numericAmount;
+      }
+
+      const tr = document.createElement("tr");
+
+      const tdNo = document.createElement("td");
+      tdNo.textContent = r.receiptNo || "—";
+
+      const tdDate = document.createElement("td");
+      tdDate.textContent = formatDate(r.receiptDate) || "—";
+
+      const tdName = document.createElement("td");
+      tdName.textContent = r.name || "—";
+
+      const tdPlace = document.createElement("td");
+      tdPlace.textContent = r.place || "—";
+
+      const tdAmount = document.createElement("td");
+      tdAmount.textContent = formatAmount(r.amount) || "—";
+
+      const tdStatus = document.createElement("td");
+      const statusBadge = document.createElement("span");
+      const isPending = r.status === "Pending";
+      statusBadge.className = `status-badge ${isPending ? "status-pending" : "status-paid"}`;
+      statusBadge.textContent = r.status || "Paid";
+      tdStatus.append(statusBadge);
+
+      const tdActions = document.createElement("td");
+      const actions = document.createElement("div");
+      actions.className = "receipt-actions table-actions";
+
+      const previewBtn = document.createElement("button");
+      previewBtn.type = "button";
+      previewBtn.className = "secondary";
+      previewBtn.textContent = "Preview";
+      previewBtn.addEventListener("click", () => openReceiptPreview(r));
+      actions.append(previewBtn);
+
+      if (admin) {
+        const modifyBtn = document.createElement("button");
+        modifyBtn.type = "button";
+        modifyBtn.className = "secondary";
+        modifyBtn.textContent = "Modify";
+        modifyBtn.addEventListener("click", () => openEditReceiptForm(r));
+
+        const deleteBtn = document.createElement("button");
+        deleteBtn.type = "button";
+        deleteBtn.className = "ghost";
+        deleteBtn.textContent = "Delete";
+        deleteBtn.addEventListener("click", () => deleteReceipt(r));
+
+        actions.append(modifyBtn, deleteBtn);
+      }
+
+      tdActions.append(actions);
+      tr.append(tdNo, tdDate, tdName, tdPlace, tdAmount, tdStatus, tdActions);
+      tbody.append(tr);
+    });
+
+    table.append(tbody);
+
+    const tfoot = document.createElement("tfoot");
+    const totalRow = document.createElement("tr");
+    totalRow.className = "table-total-row";
+
+    const tdTotalLabel = document.createElement("td");
+    tdTotalLabel.colSpan = 4;
+    const countLabel = receipts.length === 1 ? "1 receipt" : `${receipts.length} receipts`;
+    const labelStrong = document.createElement("strong");
+    labelStrong.textContent = `Total (${countLabel})`;
+    tdTotalLabel.append(labelStrong);
+
+    const tdTotalAmount = document.createElement("td");
+    const totalStrong = document.createElement("strong");
+    totalStrong.textContent = formatAmount(totalAmount);
+    tdTotalAmount.append(totalStrong);
+
+    const tdEmptyStatus = document.createElement("td");
+    const tdEmptyActions = document.createElement("td");
+
+    totalRow.append(tdTotalLabel, tdTotalAmount, tdEmptyStatus, tdEmptyActions);
+    tfoot.append(totalRow);
+    table.append(tfoot);
+
+    responsiveWrapper.append(table);
+    receiptListEl.append(responsiveWrapper);
+  } catch {
+    receiptListEl.innerHTML = '<p class="message">Network error while loading receipts.</p>';
+  }
+}
+
+async function deleteUser(userId, username) {
+  if (!userId) return;
+  if (userFormMessage) userFormMessage.textContent = `Deleting ${username}...`;
+
+  try {
+    const res = await fetch(`/api/auth/users/${encodeURIComponent(userId)}`, {
+      method: "DELETE",
+      credentials: "same-origin"
+    });
+    const data = await res.json();
+
+    if (!res.ok) {
+      if (userFormMessage) userFormMessage.textContent = data.error || "Failed to delete user.";
+      return;
+    }
+
+    if (resetPasswordForm && resetUserIdInput && resetUserIdInput.value === userId) {
+      resetPasswordForm.reset();
+      resetPasswordForm.hidden = true;
+    }
+
+    if (userFormMessage) userFormMessage.textContent = data.message || `Deleted user ${username}`;
+    loadUsers();
+  } catch {
+    if (userFormMessage) userFormMessage.textContent = "Network error while deleting user.";
+  }
+}
+
+async function loadUsers() {
+  if (!userListEl) return;
+  userListEl.innerHTML = '<p class="muted">Loading users…</p>';
+
+  try {
+    const [activeUser, res] = await Promise.all([
+      getCurrentUser(),
+      fetch("/api/auth/users", { credentials: "same-origin" })
+    ]);
+    const activeUserId = activeUser?.id || null;
+    const data = await res.json();
+
+    if (!res.ok) {
+      userListEl.innerHTML = `<p class="message">${data.error || "Could not load users."}</p>`;
+      return;
+    }
+
+    if (!data.users || !data.users.length) {
+      userListEl.innerHTML = '<p class="muted">No users found.</p>';
+      return;
+    }
+
+    userListEl.innerHTML = "";
+    data.users.forEach((user) => {
+      const displayName = user.username || user.email || "";
+      const row = document.createElement("div");
+      row.className = "receipt-item";
+
+      const info = document.createElement("div");
+      const strong = document.createElement("strong");
+      strong.textContent = displayName;
+
+      const meta = document.createElement("span");
+      meta.className = "muted small";
+      const dateStr = formatDate(user.createdAt);
+      meta.textContent = ` (${user.role}${dateStr ? ` • Added ${dateStr}` : ""})`;
+
+      info.append(strong, meta);
+
+      const actions = document.createElement("div");
+      actions.className = "receipt-actions";
+
+      const resetBtn = document.createElement("button");
+      resetBtn.type = "button";
+      resetBtn.className = "secondary";
+      resetBtn.textContent = "Reset Password";
+      resetBtn.addEventListener("click", () => {
+        if (!resetPasswordForm) return;
+        resetPasswordForm.reset();
+        if (resetUserIdInput) resetUserIdInput.value = user.id;
+        if (resetTargetUsername) resetTargetUsername.textContent = displayName;
+        if (resetPasswordMessage) resetPasswordMessage.textContent = "";
+        resetPasswordForm.hidden = false;
+      });
+
+      const isCurrentUser = activeUserId && user.id === activeUserId;
+      const deleteBtn = document.createElement("button");
+      deleteBtn.type = "button";
+      deleteBtn.className = "ghost";
+      deleteBtn.textContent = isCurrentUser ? "Current Account" : "Delete";
+      deleteBtn.disabled = Boolean(isCurrentUser);
+
+      if (!isCurrentUser) {
+        deleteBtn.addEventListener("click", () => {
+          deleteUser(user.id, displayName);
+        });
+      }
+
+      actions.append(resetBtn, deleteBtn);
+      row.append(info, actions);
+      userListEl.append(row);
+    });
+  } catch {
+    userListEl.innerHTML = '<p class="message">Network error while loading users.</p>';
+  }
+}
+
+// Tab listeners
+if (showCreateTab && createTab) {
+  showCreateTab.addEventListener("click", () => setActiveTab(showCreateTab, createTab));
+}
+if (showHistoryTab && historyTab) {
+  showHistoryTab.addEventListener("click", () => {
+    setActiveTab(showHistoryTab, historyTab);
+    loadReceipts(searchInput ? searchInput.value.trim() : "");
   });
-
-document.getElementById("logout")
-  .addEventListener("click", async () => {
-    await fetch("/api/auth/logout", { method: "POST" });
-    location.href = "/";
+}
+if (showUsersTab && usersTab) {
+  showUsersTab.addEventListener("click", () => {
+    setActiveTab(showUsersTab, usersTab);
+    loadUsers();
   });
+}
 
-document.getElementById("print-receipt")
-  .addEventListener("click", () => window.print());
+// Create receipt handler
+if (receiptForm) {
+  const dateInput = receiptForm.querySelector('input[name="receiptDate"]');
+  if (dateInput && !dateInput.value) {
+    dateInput.value = new Date().toISOString().slice(0, 10);
+  }
 
-document.getElementById("close-receipt")
-  .addEventListener("click", () => {
-    document.getElementById("saved-receipt-panel").hidden = true;
+  receiptForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (formMessage) formMessage.textContent = "Saving receipt...";
+
+    const formData = new FormData(receiptForm);
+    const payload = Object.fromEntries(formData.entries());
+
+    try {
+      const res = await fetch("/api/receipts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+
+      if (res.status === 401) {
+        window.location.href = "/";
+        return;
+      }
+
+      if (!res.ok) {
+        if (formMessage) formMessage.textContent = data.error || "Could not save receipt.";
+        return;
+      }
+
+      receiptForm.reset();
+      if (dateInput) dateInput.value = new Date().toISOString().slice(0, 10);
+      if (formMessage) formMessage.textContent = `Saved receipt ${data.receipt.receiptNo}`;
+      openReceiptPreview(data.receipt);
+      loadReceipts(searchInput ? searchInput.value.trim() : "");
+    } catch {
+      if (formMessage) formMessage.textContent = "Network error while saving receipt.";
+    }
   });
+}
 
-loadReceipts();
+// Edit receipt handler (admin only)
+if (cancelEditReceiptBtn && editReceiptForm) {
+  cancelEditReceiptBtn.addEventListener("click", () => {
+    editReceiptForm.reset();
+    editReceiptForm.hidden = true;
+    if (editReceiptMessage) {
+      editReceiptMessage.textContent = "";
+      editReceiptMessage.className = "message";
+    }
+  });
+}
 
+if (editReceiptForm) {
+  editReceiptForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (!isAdminUser()) return;
 
-// WISDOM homepage tab switching
+    const receiptId = editReceiptIdInput ? editReceiptIdInput.value : "";
+    if (!receiptId) return;
 
-const createTabButton = document.getElementById("show-create-tab");
-const historyTabButton = document.getElementById("show-history-tab");
-const createTabPanel = document.getElementById("create-tab");
-const historyTabPanel = document.getElementById("history-tab");
+    const payload = {
+      receiptDate: editReceiptDateInput ? editReceiptDateInput.value : "",
+      name: editReceiptNameInput ? editReceiptNameInput.value.trim() : "",
+      place: editReceiptPlaceInput ? editReceiptPlaceInput.value.trim() : "",
+      amount: editReceiptAmountInput ? Number(editReceiptAmountInput.value) : undefined,
+      status: editReceiptStatusSelect ? editReceiptStatusSelect.value : "Paid",
+      notes: editReceiptNotesInput ? editReceiptNotesInput.value.trim() : ""
+    };
 
-createTabButton.addEventListener("click", () => {
-  createTabPanel.hidden = false;
-  historyTabPanel.hidden = true;
+    if (editReceiptMessage) {
+      editReceiptMessage.textContent = "Saving changes...";
+      editReceiptMessage.className = "message";
+    }
 
-  createTabButton.classList.add("active");
-  historyTabButton.classList.remove("active");
-});
+    try {
+      const res = await fetch(`/api/receipts/${encodeURIComponent(receiptId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify(payload)
+      });
 
-historyTabButton.addEventListener("click", () => {
-  createTabPanel.hidden = true;
-  historyTabPanel.hidden = false;
+      if (res.status === 401) {
+        window.location.href = "/";
+        return;
+      }
 
-  historyTabButton.classList.add("active");
-  createTabButton.classList.remove("active");
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (editReceiptMessage) {
+          editReceiptMessage.textContent = data.error || "Could not update receipt.";
+          editReceiptMessage.className = "message error";
+        }
+        return;
+      }
 
-  loadReceipts();
-});
+      editReceiptForm.reset();
+      editReceiptForm.hidden = true;
+      await loadReceipts(searchInput ? searchInput.value.trim() : "");
+    } catch {
+      if (editReceiptMessage) {
+        editReceiptMessage.textContent = "Network error while updating receipt.";
+        editReceiptMessage.className = "message error";
+      }
+    }
+  });
+}
 
+// Search & preview controls
+if (searchButton) {
+  searchButton.addEventListener("click", () => {
+    loadReceipts(searchInput ? searchInput.value.trim() : "");
+  });
+}
+if (searchInput) {
+  searchInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      loadReceipts(searchInput.value.trim());
+    }
+  });
+}
+if (printReceiptBtn) {
+  printReceiptBtn.addEventListener("click", () => window.print());
+}
+if (closeReceiptBtn && savedReceiptPanel) {
+  closeReceiptBtn.addEventListener("click", () => {
+    savedReceiptPanel.hidden = true;
+  });
+}
+
+// User management listeners
+if (refreshUsersBtn) {
+  refreshUsersBtn.addEventListener("click", loadUsers);
+}
+
+if (createUserForm) {
+  createUserForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    if (userFormMessage) userFormMessage.textContent = "Creating user...";
+
+    const formData = new FormData(createUserForm);
+    const payload = {
+      username: String(formData.get("username") || "").trim().toLowerCase(),
+      password: String(formData.get("password") || ""),
+      role: formData.get("role")
+    };
+
+    try {
+      const res = await fetch("/api/auth/users", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        if (userFormMessage) userFormMessage.textContent = data.error || "Failed to create user.";
+        return;
+      }
+
+      createUserForm.reset();
+      if (userFormMessage) userFormMessage.textContent = `User created: ${data.user.username}`;
+      loadUsers();
+    } catch {
+      if (userFormMessage) userFormMessage.textContent = "Network error while creating user.";
+    }
+  });
+}
+
+if (cancelResetBtn && resetPasswordForm) {
+  cancelResetBtn.addEventListener("click", () => {
+    resetPasswordForm.reset();
+    resetPasswordForm.hidden = true;
+    if (resetPasswordMessage) resetPasswordMessage.textContent = "";
+  });
+}
+
+if (resetPasswordForm) {
+  resetPasswordForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const userId = resetUserIdInput.value;
+    const password = new FormData(resetPasswordForm).get("password");
+
+    if (resetPasswordMessage) resetPasswordMessage.textContent = "Updating password...";
+
+    try {
+      const res = await fetch(`/api/auth/users/${encodeURIComponent(userId)}/password`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify({ password })
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        if (resetPasswordMessage) resetPasswordMessage.textContent = data.error || "Failed to update password.";
+        return;
+      }
+
+      resetPasswordForm.reset();
+      resetPasswordForm.hidden = true;
+      if (userFormMessage) userFormMessage.textContent = data.message || "Password updated.";
+    } catch {
+      if (resetPasswordMessage) resetPasswordMessage.textContent = "Network error while updating password.";
+    }
+  });
+}
+
+// Logout handler
+if (logoutBtn) {
+  logoutBtn.addEventListener("click", async () => {
+    try {
+      await fetch("/api/auth/logout", {
+        method: "POST",
+        credentials: "same-origin"
+      });
+    } finally {
+      window.location.href = "/";
+    }
+  });
+}
+
+// Initial load
+getCurrentUser().then(() => loadReceipts());

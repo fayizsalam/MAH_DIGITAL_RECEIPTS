@@ -1,16 +1,34 @@
-document.getElementById("login-form").addEventListener("submit", async (e) => {
-  e.preventDefault();
-  const form = new FormData(e.currentTarget);
-  const error = document.getElementById("login-error");
-  error.textContent = "";
-  try {
-    const response = await fetch("/api/auth/login", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email: form.get("email"), password: form.get("password") })
-    });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || "Sign in failed.");
-    location.href = "/app";
-  } catch (err) { error.textContent = err.message; }
-});
-fetch("/api/auth/me").then(r => { if (r.ok) location.href = "/app"; }).catch(() => {});
+const loginForm = document.getElementById("login-form");
+const loginMessage = document.getElementById("login-message");
+
+if (loginForm) {
+  loginForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (loginMessage) loginMessage.textContent = "Signing in...";
+
+    const formData = new FormData(loginForm);
+    const payload = {
+      username: String(formData.get("username") || "").trim().toLowerCase(),
+      password: String(formData.get("password") || "")
+    };
+
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        if (loginMessage) loginMessage.textContent = data.error || "Sign in failed.";
+        return;
+      }
+
+      window.location.href = "/app";
+    } catch {
+      if (loginMessage) loginMessage.textContent = "Network error while signing in.";
+    }
+  });
+}

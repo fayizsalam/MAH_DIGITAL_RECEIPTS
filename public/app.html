@@ -1,104 +1,194 @@
 <!doctype html>
 <html lang="en">
 <head>
-  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>MAH Digital Receipt System</title><link rel="stylesheet" href="/styles.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WISDOM Digital Receipt System</title>
+  <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
-<header class="topbar">
-  <div class="brand-container">
-  <img src="/images/MAH_logo.png" alt="MAH Logo" class="header-logo">
-  <p>Masjid Al Hikma</p>
-  <div class="top-sub">Pirayiri, Chunkam, Palakkad.</div>
-</div>
-  <button id="logout" class="ghost">Sign out</button>
-</header>
-<main class="container">
-  <section class="page-heading"><div><p class="eyebrow">RECEIPT MANAGEMENT</p><h1>Dashboard</h1><p class="muted">Create receipts, find past records and download PDFs.</p></div></section>
- 
-<div class="home-tabs" role="tablist">
-  <button type="button" id="show-create-tab" class="home-tab active">
-    Create Receipt
-  </button>
-  <button type="button" id="show-history-tab" class="home-tab">
-    Receipt History
-  </button>
-</div>
-
-<div id="create-tab" class="home-tab-panel">
-  <section class="panel">
-    <h2>Create a receipt</h2>
-    <form id="receipt-form" class="receipt-form">
-      <label>Receipt date
-        <input name="receiptDate" type="date" required>
-      </label>
-      <label>Received from / Name
-        <input name="name" maxlength="120" required placeholder="Full name">
-      </label>
-      <label>Place
-        <input name="place" maxlength="120" placeholder="Place / Town">
-      </label>
-      <label>Amount (INR)
-        <input name="amount" type="number" min="0.01" step="0.01" required placeholder="0.00">
-      </label>
-      <label>Status
-        <select name="status">
-          <option>Paid</option>
-          <option>Pending</option>
-        </select>
-      </label>
-      <label>Notes
-        <textarea name="notes" maxlength="500" rows="2" placeholder="Optional"></textarea>
-      </label>
-      <button class="primary" type="submit">Save receipt</button>
-      <p id="form-message" role="status" class="message"></p>
-    </form>
-  </section>
-</div>
-
-<div id="history-tab" class="home-tab-panel" hidden>
-  <section class="panel list-panel">
-    <div class="list-heading">
+  <header class="topbar">
+    <div class="brand-container">
+      <img src="/images/MAH_logo.png" alt="MAH Logo" class="header-logo">
       <div>
-        <h2>Receipt history</h2>
-        <p class="muted small">Showing the latest 100 records</p>
+        <div class="top-brand">WISDOM</div>
+        <div class="top-sub">Masjid Al Hikma • Pirayiri, Chunkam, Palakkad</div>
       </div>
     </div>
-    <div class="search-row">
-      <input id="search" type="search" placeholder="Search receipt no., name or place">
-      <button id="search-button" class="secondary" type="button">Search</button>
+    <button id="logout" class="ghost" type="button">Sign out</button>
+  </header>
+
+  <main class="container">
+    <div class="page-heading">
+      <div class="eyebrow">DIGITAL RECEIPT SYSTEM</div>
+      <h1>Receipt Dashboard</h1>
+      <p class="muted">Create receipts, search history, and manage admin users.</p>
     </div>
-    <div id="receipt-list" class="receipt-list">
-      <p class="muted">Loading receipts…</p>
+
+    <nav class="home-tabs" aria-label="Dashboard sections">
+      <button id="show-create-tab" class="home-tab active" type="button">Create Receipt</button>
+      <button id="show-history-tab" class="home-tab" type="button">Receipt History</button>
+      <button id="show-users-tab" class="home-tab" type="button">Admin Users</button>
+    </nav>
+
+    <div id="create-tab" class="home-tab-panel">
+      <section class="panel">
+        <h2>New receipt</h2>
+        <form id="receipt-form" class="receipt-form">
+          <label>Date
+            <input name="receiptDate" type="date" required>
+          </label>
+          <label>Name
+            <input name="name" type="text" maxlength="120" required placeholder="Contributor name">
+          </label>
+          <label>Place
+            <input name="place" type="text" maxlength="120" placeholder="Place / Ward">
+          </label>
+          <label>Amount (₹)
+            <input name="amount" type="number" step="0.01" min="0.01" max="999999999" required placeholder="0.00">
+          </label>
+          <label>Status
+            <select name="status">
+              <option value="Paid" selected>Paid</option>
+              <option value="Pending">Pending</option>
+            </select>
+          </label>
+          <label>Notes
+            <textarea name="notes" rows="2" maxlength="500" placeholder="Optional notes"></textarea>
+          </label>
+          <button class="primary" type="submit">Save receipt</button>
+          <p id="form-message" role="status" class="message"></p>
+        </form>
+      </section>
     </div>
-  </section>
-</div>
+
+    <div id="history-tab" class="home-tab-panel" hidden>
+      <section class="panel">
+        <div class="search-row">
+          <input id="search" type="search" placeholder="Search by receipt no, name, or place">
+          <button id="search-button" class="secondary" type="button">Search</button>
+        </div>
+
+        <div class="table-responsive">
+          <div id="receipt-list"></div>
+        </div>
+
+        <form id="edit-receipt-form" class="receipt-form" hidden>
+          <h3>Modify Receipt <span id="edit-receipt-no"></span></h3>
+          <input type="hidden" name="receiptId" id="edit-receipt-id">
+
+          <label>Date
+            <input name="receiptDate" id="edit-receipt-date" type="date" required>
+          </label>
+
+          <label>Name
+            <input name="name" id="edit-receipt-name" type="text" maxlength="120" required>
+          </label>
+
+          <label>Place
+            <input name="place" id="edit-receipt-place" type="text" maxlength="120">
+          </label>
+
+          <label>Amount (₹)
+            <input name="amount" id="edit-receipt-amount" type="number" step="0.01" min="0.01" max="999999999" required>
+          </label>
+
+          <label>Status
+            <select name="status" id="edit-receipt-status">
+              <option value="Paid">Paid</option>
+              <option value="Pending">Pending</option>
+            </select>
+          </label>
+
+          <label>Notes
+            <textarea name="notes" id="edit-receipt-notes" rows="2" maxlength="500"></textarea>
+          </label>
+
+          <div class="receipt-actions">
+            <button class="primary" type="submit">Save Changes</button>
+            <button id="cancel-edit-receipt-btn" class="secondary" type="button">Cancel</button>
+          </div>
+
+          <p id="edit-receipt-message" role="status" class="message"></p>
+        </form>
+      </section>
+    </div>
+
+    <div id="users-tab" class="home-tab-panel" hidden>
+      <section class="panel">
+        <h2>Create admin user</h2>
+        <p class="muted small">Add a new user account with access to the receipt system.</p>
+        <form id="create-user-form" class="receipt-form">
+          <label>Username
+            <input name="username" type="text" minlength="3" maxlength="40" pattern="[a-zA-Z0-9._-]+" required placeholder="admin_user">
+          </label>
+          <label>Password
+            <input name="password" type="password" minlength="8" maxlength="128" required placeholder="At least 8 characters">
+          </label>
+          <label>Role
+            <select name="role">
+              <option value="admin" selected>Admin</option>
+            </select>
+          </label>
+          <button class="primary" type="submit">Create user</button>
+          <p id="user-form-message" role="status" class="message"></p>
+        </form>
+      </section>
+
+      <section class="panel list-panel">
+        <div class="list-heading">
+          <div>
+            <h2>Existing admin users</h2>
+            <p class="muted small">Select a user to reset their password</p>
+          </div>
+          <button id="refresh-users-btn" class="secondary" type="button">Refresh</button>
+        </div>
+
+        <div id="user-list" class="receipt-list">
+          <p class="muted">Loading users…</p>
+        </div>
+
+        <form id="reset-password-form" class="receipt-form" hidden>
+          <h3>Reset password for <span id="reset-target-username"></span></h3>
+          <input type="hidden" name="userId" id="reset-user-id">
+          <label>New password
+            <input name="password" type="password" minlength="8" maxlength="128" required placeholder="At least 8 characters">
+          </label>
+          <div class="receipt-actions">
+            <button class="primary" type="submit">Update password</button>
+            <button id="cancel-reset-btn" class="secondary" type="button">Cancel</button>
+          </div>
+          <p id="reset-password-message" role="status" class="message"></p>
+        </form>
+      </section>
+    </div>
 
     <section id="saved-receipt-panel" class="panel saved-receipt-panel" hidden>
-    <div class="list-heading">
-      <div>
-        <h2>Saved Receipt Preview</h2>
-        <p class="muted small">Your original WISDOM receipt with saved details</p>
+      <div class="list-heading">
+        <div>
+          <h2>Saved Receipt Preview</h2>
+          <p class="muted small">Ready to print</p>
+        </div>
+        <div class="receipt-actions">
+          <button id="print-receipt" class="secondary" type="button">Print</button>
+          <button id="close-receipt" class="ghost" type="button">Close</button>
+        </div>
       </div>
-      <div class="receipt-actions">
-        <button id="print-receipt" class="primary" type="button">Print Receipt</button>
-        <button id="close-receipt" class="secondary" type="button">Close Preview</button>
-      </div>
-    </div>
 
-    <div id="receipt-print-area" class="receipt-print-area">
-      <div class="receipt-canvas">
-        <img src="/images/MAH_PRINT_RECEIPT.jpeg" alt="WISDOM original receipt">
-        <span id="preview-receipt-no" class="receipt-field field-no"></span>
-        <span id="preview-date" class="receipt-field field-date"></span>
-        <span id="preview-name" class="receipt-field field-name"></span>
-        <span id="preview-place" class="receipt-field field-place"></span>
-        <span id="preview-amount" class="receipt-field field-amount"></span>
+      <div class="receipt-print-area">
+        <div class="receipt-canvas">
+          <img src="/images/MAH_PRINT_RECEIPT.jpeg" alt="Receipt Template">
+          <span id="preview-receipt-no" class="receipt-field field-no"></span>
+          <span id="preview-date" class="receipt-field field-date"></span>
+          <span id="preview-name" class="receipt-field field-name"></span>
+          <span id="preview-place" class="receipt-field field-place"></span>
+          <span id="preview-amount" class="receipt-field field-amount"></span>
+        </div>
       </div>
-    </div>
-  </section>
+    </section>
+  </main>
 
   <footer>WISDOM Digital Receipt System</footer>
-</main>
-<script src="/app.js" defer></script>
-</body></html>
+  <script src="/app.js" defer></script>
+</body>
+</html>
