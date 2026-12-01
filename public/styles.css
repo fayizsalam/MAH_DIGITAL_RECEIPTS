@@ -125,6 +125,7 @@ button {
 
 .topbar {
   min-height: 76px;
+  width: 100%;
   background: #fff;
   border-bottom: 1px solid #e9e4ed;
   display: flex;
@@ -629,6 +630,7 @@ footer {
     height: auto;
     min-height: 68px;
     padding: 10px 16px;
+    gap: 10px;
   }
 
   .panel {
@@ -675,8 +677,10 @@ footer {
   }
 
   .topbar button {
-    padding: 10px 12px;
+    padding: 9px 12px;
     font-size: 12px;
+    flex-shrink: 0;
+    white-space: nowrap;
   }
 
   .page-heading h1 {
@@ -790,6 +794,11 @@ footer {
 
 /* Very small phones */
 @media screen and (max-width: 360px) {
+  .topbar {
+    gap: 6px;
+    padding: 8px 10px;
+  }
+
   .container {
     padding: 0 10px;
   }
@@ -808,7 +817,16 @@ footer {
   }
 
   .top-brand {
-    font-size: 14px;
-    letter-spacing: 0.8px;
+    font-size: 13px;
+    letter-spacing: 0.6px;
+  }
+
+  .top-sub {
+    font-size: 9px;
+  }
+
+  .topbar button {
+    padding: 8px 9px;
+    font-size: 11px;
   }
 }
