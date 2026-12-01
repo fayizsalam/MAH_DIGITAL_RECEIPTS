@@ -10,6 +10,10 @@ function normalizeUsername(value) {
   return String(value || "").trim().toLowerCase();
 }
 
+function normalizeRole(value) {
+  return String(value || "").trim().toLowerCase() === "admin" ? "admin" : "user";
+}
+
 router.post("/login", async (req, res, next) => {
   try {
     const username = normalizeUsername(req.body.username);
@@ -60,7 +64,7 @@ router.post("/users", requireAuth, requireAdmin, async (req, res, next) => {
   try {
     const username = normalizeUsername(req.body.username);
     const password = String(req.body.password || "");
-    const role = req.body.role === "admin" ? "admin" : "user";
+    const role = normalizeRole(req.body.role);
 
     if (!username || !password) {
       return res.status(400).json({ error: "Enter a username and password." });
@@ -144,8 +148,7 @@ router.delete("/users/:id", requireAuth, requireAdmin, async (req, res, next) =>
   }
 });
 
-router.get("/me", (req, res) => {
-  if (!req.session.user) return res.status(401).json({ error: "Not signed in." });
+router.get("/me", requireAuth, (req, res) => {
   res.json({ user: req.session.user });
 });
 

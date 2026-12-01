@@ -2,7 +2,7 @@ const express = require("express");
 const mongoose = require("mongoose");
 const Receipt = require("../models/Receipt");
 const Counter = require("../models/Counter");
-const { requireAuth, requireAdmin } = require("../middleware/auth");
+const { requireAuth, requireRole, requireAdmin } = require("../middleware/auth");
 
 const router = express.Router();
 
@@ -14,8 +14,8 @@ function normalizeAmount(raw) {
   return Math.round(num * 100) / 100;
 }
 
-// List or search receipts
-router.get("/", requireAuth, async (req, res, next) => {
+// List or search receipts (admin and user)
+router.get("/", requireAuth, requireRole("admin", "user"), async (req, res, next) => {
   try {
     const query = String(req.query.q || "").trim().slice(0, 100);
     const filter = {};
@@ -42,8 +42,8 @@ router.get("/", requireAuth, async (req, res, next) => {
   }
 });
 
-// Create a new receipt
-router.post("/", requireAuth, async (req, res, next) => {
+// Create a new receipt (admin and user)
+router.post("/", requireAuth, requireRole("admin", "user"), async (req, res, next) => {
   try {
     const name = String(req.body.name || "").trim();
     const place = String(req.body.place || "").trim();

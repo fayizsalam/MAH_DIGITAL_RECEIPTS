@@ -11,6 +11,7 @@ const receiptSchema = new mongoose.Schema({
   status: { type: String, enum: ["Paid", "Pending"], default: "Paid" },
   notes: { type: String, trim: true, maxlength: 500, default: "" },
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
+  updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
   createdAt: { type: Date, default: Date.now }
 });
 

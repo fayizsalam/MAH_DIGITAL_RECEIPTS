@@ -126,10 +126,11 @@
             <input name="password" type="password" minlength="8" maxlength="128" required placeholder="At least 8 characters">
           </label>
           <label>Role
-            <select name="role">
-              <option value="admin" selected>Admin</option>
-            </select>
-          </label>
+  <select name="role">
+    <option value="user" selected>User</option>
+    <option value="admin">Admin</option>
+  </select>
+</label>
           <button class="primary" type="submit">Create user</button>
           <p id="user-form-message" role="status" class="message"></p>
         </form>

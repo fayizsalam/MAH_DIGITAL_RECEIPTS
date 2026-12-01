@@ -52,8 +52,45 @@ const resetPasswordMessage = document.getElementById("reset-password-message");
 let currentUser = null;
 let loadedReceipts = [];
 
-async function getCurrentUser() {
-  if (currentUser) return currentUser;
+function getUserRole() {
+  return String(currentUser?.role || "").toLowerCase();
+}
+
+function isAdminUser() {
+  return getUserRole() === "admin";
+}
+
+function canCreateOrViewReceipts() {
+  const role = getUserRole();
+  return role === "admin" || role === "user";
+}
+
+function applyRolePermissions() {
+  const admin = isAdminUser();
+  const role = getUserRole();
+
+  document.body.dataset.role = role || "guest";
+
+  if (showUsersTab) {
+    showUsersTab.hidden = !admin;
+  }
+  if (!admin && usersTab) {
+    usersTab.hidden = true;
+    if (showUsersTab?.classList.contains("active")) {
+      setActiveTab(showCreateTab, createTab);
+    }
+  }
+  if (!admin && editReceiptForm) {
+    editReceiptForm.reset();
+    editReceiptForm.hidden = true;
+  }
+}
+
+async function getCurrentUser(forceRefresh = false) {
+  if (currentUser && !forceRefresh) {
+    applyRolePermissions();
+    return currentUser;
+  }
   try {
     const res = await fetch("/api/auth/me", { credentials: "same-origin" });
     if (res.status === 401) {
@@ -63,17 +100,18 @@ async function getCurrentUser() {
     if (!res.ok) return null;
     const data = await res.json();
     currentUser = data.user || data || null;
+    applyRolePermissions();
     return currentUser;
   } catch {
     return null;
   }
 }
 
-function isAdminUser() {
-  return Boolean(currentUser && String(currentUser.role || "").toLowerCase() === "admin");
-}
-
 function setActiveTab(activeBtn, activePanel) {
+  if (activePanel === usersTab && !isAdminUser()) {
+    activeBtn = showCreateTab;
+    activePanel = createTab;
+  }
   [showCreateTab, showHistoryTab, showUsersTab].forEach((btn) => {
     if (btn) btn.classList.toggle("active", btn === activeBtn);
   });
@@ -84,14 +122,33 @@ function setActiveTab(activeBtn, activePanel) {
 
 function formatDate(value) {
   if (!value) return "";
+  if (typeof value === "string") {
+    const isoMatch = value.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (isoMatch) {
+      const [, year, month, day] = isoMatch;
+      return `${day}-${month}-${year}`;
+    }
+  }
   const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-IN");
+  if (Number.isNaN(d.getTime())) return "";
+  const day = String(d.getUTCDate()).padStart(2, "0");
+  const month = String(d.getUTCMonth() + 1).padStart(2, "0");
+  const year = d.getUTCFullYear();
+  return `${day}-${month}-${year}`;
 }
 
 function formatDateInput(value) {
   if (!value) return "";
+  if (typeof value === "string") {
+    const isoMatch = value.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (isoMatch) return isoMatch[0];
+  }
   const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? "" : d.toISOString().slice(0, 10);
+  if (Number.isNaN(d.getTime())) return "";
+  const day = String(d.getUTCDate()).padStart(2, "0");
+  const month = String(d.getUTCMonth() + 1).padStart(2, "0");
+  const year = d.getUTCFullYear();
+  return `${year}-${month}-${day}`;
 }
 
 function formatAmount(value) {
@@ -174,6 +231,10 @@ async function loadReceipts(query = "") {
 
   try {
     await getCurrentUser();
+    if (!canCreateOrViewReceipts()) {
+      receiptListEl.innerHTML = '<p class="message error">Access denied for your account role.</p>';
+      return;
+    }
     const admin = isAdminUser();
 
     const url = query
@@ -273,7 +334,7 @@ async function loadReceipts(query = "") {
 
         const deleteBtn = document.createElement("button");
         deleteBtn.type = "button";
-        deleteBtn.className = "ghost";
+        deleteBtn.className = "ghost delete-receipt-btn";
         deleteBtn.textContent = "Delete";
         deleteBtn.addEventListener("click", () => deleteReceipt(r));
 
@@ -318,7 +379,7 @@ async function loadReceipts(query = "") {
 }
 
 async function deleteUser(userId, username) {
-  if (!userId) return;
+  if (!isAdminUser() || !userId) return;
   if (userFormMessage) userFormMessage.textContent = `Deleting ${username}...`;
 
   try {
@@ -347,6 +408,12 @@ async function deleteUser(userId, username) {
 
 async function loadUsers() {
   if (!userListEl) return;
+  await getCurrentUser();
+  if (!isAdminUser()) {
+    userListEl.innerHTML = '<p class="message error">Only admin users can manage accounts.</p>';
+    return;
+  }
+
   userListEl.innerHTML = '<p class="muted">Loading users…</p>';
 
   try {
@@ -354,7 +421,7 @@ async function loadUsers() {
       getCurrentUser(),
       fetch("/api/auth/users", { credentials: "same-origin" })
     ]);
-    const activeUserId = activeUser?.id || null;
+    const activeUserId = activeUser?.id || activeUser?._id || null;
     const data = await res.json();
 
     if (!res.ok) {
@@ -369,6 +436,7 @@ async function loadUsers() {
 
     userListEl.innerHTML = "";
     data.users.forEach((user) => {
+      const userKey = user.id || user._id;
       const displayName = user.username || user.email || "";
       const row = document.createElement("div");
       row.className = "receipt-item";
@@ -394,13 +462,13 @@ async function loadUsers() {
       resetBtn.addEventListener("click", () => {
         if (!resetPasswordForm) return;
         resetPasswordForm.reset();
-        if (resetUserIdInput) resetUserIdInput.value = user.id;
+        if (resetUserIdInput) resetUserIdInput.value = userKey;
         if (resetTargetUsername) resetTargetUsername.textContent = displayName;
         if (resetPasswordMessage) resetPasswordMessage.textContent = "";
         resetPasswordForm.hidden = false;
       });
 
-      const isCurrentUser = activeUserId && user.id === activeUserId;
+      const isCurrentUser = activeUserId && String(userKey) === String(activeUserId);
       const deleteBtn = document.createElement("button");
       deleteBtn.type = "button";
       deleteBtn.className = "ghost";
@@ -409,7 +477,7 @@ async function loadUsers() {
 
       if (!isCurrentUser) {
         deleteBtn.addEventListener("click", () => {
-          deleteUser(user.id, displayName);
+          deleteUser(userKey, displayName);
         });
       }
 
@@ -434,6 +502,7 @@ if (showHistoryTab && historyTab) {
 }
 if (showUsersTab && usersTab) {
   showUsersTab.addEventListener("click", () => {
+    if (!isAdminUser()) return;
     setActiveTab(showUsersTab, usersTab);
     loadUsers();
   });
@@ -448,6 +517,10 @@ if (receiptForm) {
 
   receiptForm.addEventListener("submit", async (e) => {
     e.preventDefault();
+    if (!canCreateOrViewReceipts()) {
+      if (formMessage) formMessage.textContent = "You do not have permission to create receipts.";
+      return;
+    }
     if (formMessage) formMessage.textContent = "Saving receipt...";
 
     const formData = new FormData(receiptForm);
@@ -582,13 +655,17 @@ if (refreshUsersBtn) {
 if (createUserForm) {
   createUserForm.addEventListener("submit", async (e) => {
     e.preventDefault();
+    if (!isAdminUser()) {
+      if (userFormMessage) userFormMessage.textContent = "Only admin users can create accounts.";
+      return;
+    }
     if (userFormMessage) userFormMessage.textContent = "Creating user...";
 
     const formData = new FormData(createUserForm);
     const payload = {
       username: String(formData.get("username") || "").trim().toLowerCase(),
       password: String(formData.get("password") || ""),
-      role: formData.get("role")
+      role: String(formData.get("role") || "user").toLowerCase()
     };
 
     try {
@@ -625,6 +702,7 @@ if (cancelResetBtn && resetPasswordForm) {
 if (resetPasswordForm) {
   resetPasswordForm.addEventListener("submit", async (e) => {
     e.preventDefault();
+    if (!isAdminUser()) return;
     const userId = resetUserIdInput.value;
     const password = new FormData(resetPasswordForm).get("password");
 
