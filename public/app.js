@@ -20,6 +20,7 @@ const previewDate = document.getElementById("preview-date");
 const previewName = document.getElementById("preview-name");
 const previewPlace = document.getElementById("preview-place");
 const previewAmount = document.getElementById("preview-amount");
+const previewAmountWords = document.getElementById("preview-amount-words");
 
 // Receipt history & admin modify elements
 const receiptListEl = document.getElementById("receipt-list");
@@ -156,16 +157,24 @@ function formatAmount(value) {
   return Number.isFinite(num) ? `₹${num.toFixed(2)}` : "";
 }
 
+
 function openReceiptPreview(receipt) {
   if (!savedReceiptPanel || !receipt) return;
+
   if (previewReceiptNo) previewReceiptNo.textContent = receipt.receiptNo || "";
   if (previewDate) previewDate.textContent = formatDate(receipt.receiptDate);
   if (previewName) previewName.textContent = receipt.name || "";
   if (previewPlace) previewPlace.textContent = receipt.place || "";
   if (previewAmount) previewAmount.textContent = formatAmount(receipt.amount);
+
+  if (previewAmountWords) {
+    previewAmountWords.textContent = numberToWords(Number(receipt.amount));
+  }
+
   savedReceiptPanel.hidden = false;
   savedReceiptPanel.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
+
 
 function openEditReceiptForm(receipt) {
   if (!isAdminUser() || !editReceiptForm || !receipt) return;
@@ -747,3 +756,58 @@ if (logoutBtn) {
 
 // Initial load
 getCurrentUser().then(() => loadReceipts());
+
+
+function numberToWords(num) {
+  const ones = [
+    "", "One", "Two", "Three", "Four", "Five",
+    "Six", "Seven", "Eight", "Nine", "Ten",
+    "Eleven", "Twelve", "Thirteen", "Fourteen",
+    "Fifteen", "Sixteen", "Seventeen", "Eighteen",
+    "Nineteen"
+  ];
+
+  const tens = [
+    "", "", "Twenty", "Thirty", "Forty",
+    "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"
+  ];
+
+  function convert(n) {
+    if (n < 20) return ones[n];
+
+    if (n < 100) {
+      return tens[Math.floor(n / 10)] +
+        (n % 10 ? " " + ones[n % 10] : "");
+    }
+
+    if (n < 1000) {
+      return ones[Math.floor(n / 100)] + " Hundred" +
+        (n % 100 ? " " + convert(n % 100) : "");
+    }
+
+    if (n < 100000) {
+      return convert(Math.floor(n / 1000)) + " Thousand" +
+        (n % 1000 ? " " + convert(n % 1000) : "");
+    }
+
+    if (n < 10000000) {
+      return convert(Math.floor(n / 100000)) + " Lakh" +
+        (n % 100000 ? " " + convert(n % 100000) : "");
+    }
+
+    return convert(Math.floor(n / 10000000)) + " Crore" +
+      (n % 10000000 ? " " + convert(n % 10000000) : "");
+  }
+
+  const rupees = Math.floor(num);
+  const paise = Math.round((num - rupees) * 100);
+
+  let result = rupees === 0 ? "Zero" : convert(rupees);
+  result += " Rupees";
+
+  if (paise > 0) {
+    result += " and " + convert(paise) + " Paise";
+  }
+
+  return result + " Only";
+}

@@ -473,16 +473,22 @@ footer {
 
 .field-name {
   font-size: clamp(22px, 3vw, 30px);
-  font-weight: 500;
+  font-weight: 600;
   top: 42%;
   left: 20%;
 }
 
 .field-place {
   font-size: clamp(22px, 3vw, 30px);
-  font-weight: 500;
+  font-weight: 600;
   top: 55%;
   left: 20%;
+}
+
+.field-amount-words {
+  font-weight: 600;
+  top: 68%;
+  left: 15%;
 }
 
 .field-amount {
@@ -746,6 +752,15 @@ footer {
   .receipt-field {
     font-size: clamp(10px, 3.5vw, 18px);
   }
+
+  .field-amount-words {
+  top: 64%;
+  left: 24%;
+  width: 68%;
+  line-height: 1.35;
+  word-wrap: break-word;
+  text-transform: capitalize;
+}
 
   .field-amount {
     font-size: clamp(14px, 4vw, 23px);
