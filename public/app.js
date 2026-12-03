@@ -859,3 +859,41 @@ function numberToWords(num) {
 
   return result + " Only";
 }
+
+// Go to Top button
+function initGoToTopButton() {
+  let goTopBtn = document.getElementById("go-to-top-btn");
+
+  if (!goTopBtn) {
+    goTopBtn = document.createElement("button");
+    goTopBtn.id = "go-to-top-btn";
+    goTopBtn.type = "button";
+    goTopBtn.className = "go-to-top-btn secondary";
+    goTopBtn.setAttribute("aria-label", "Go to top");
+    goTopBtn.setAttribute("title", "Go to top");
+    goTopBtn.textContent = "↑";
+    goTopBtn.hidden = true;
+    document.body.append(goTopBtn);
+  } else {
+    goTopBtn.textContent = "↑";
+    goTopBtn.setAttribute("aria-label", "Go to top");
+    goTopBtn.setAttribute("title", "Go to top");
+  }
+
+  function toggleGoTopVisibility() {
+    const scrollY = window.scrollY || document.documentElement.scrollTop || 0;
+    goTopBtn.hidden = scrollY < 240;
+  }
+
+  goTopBtn.addEventListener("click", () => {
+    window.scrollTo({
+      top: 0,
+      behavior: "smooth"
+    });
+  });
+
+  window.addEventListener("scroll", toggleGoTopVisibility, { passive: true });
+  toggleGoTopVisibility();
+}
+
+initGoToTopButton();
