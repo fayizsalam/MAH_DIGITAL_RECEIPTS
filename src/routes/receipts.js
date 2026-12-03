@@ -2,6 +2,7 @@ const express = require("express");
 const mongoose = require("mongoose");
 const Receipt = require("../models/Receipt");
 const Counter = require("../models/Counter");
+const User = require("../models/User");
 const { requireAuth, requireRole, requireAdmin } = require("../middleware/auth");
 
 const router = express.Router();
@@ -12,6 +13,69 @@ function normalizeAmount(raw) {
     return null;
   }
   return Math.round(num * 100) / 100;
+}
+
+function getSessionUserId(req) {
+  return req.session?.user?.id || req.session?.user?._id || req.session?.userId || null;
+}
+
+function extractId(ref) {
+  if (!ref) return "";
+  if (typeof ref === "object") {
+    return ref._id ? String(ref._id) : "";
+  }
+  return String(ref).trim();
+}
+
+async function resolveReceiptUsers(receipts) {
+  const list = Array.isArray(receipts) ? receipts : [];
+  const missingIds = new Set();
+
+  for (const r of list) {
+    const createdObj = r.createdBy && typeof r.createdBy === "object" ? r.createdBy : null;
+    if (!createdObj?.username) {
+      const id = extractId(r.createdBy);
+      if (mongoose.isValidObjectId(id)) missingIds.add(id);
+    }
+
+    const updatedObj = r.updatedBy && typeof r.updatedBy === "object" ? r.updatedBy : null;
+    if (r.updatedBy && !updatedObj?.username) {
+      const id = extractId(r.updatedBy);
+      if (mongoose.isValidObjectId(id)) missingIds.add(id);
+    }
+  }
+
+  let userMap = new Map();
+  if (missingIds.size > 0) {
+    const users = await User.find({ _id: { $in: Array.from(missingIds) } })
+      .select("username")
+      .lean();
+    userMap = new Map(users.map((u) => [String(u._id), u.username]));
+  }
+
+  return list.map((r) => {
+    const createdId = extractId(r.createdBy);
+    const createdUsername =
+      (r.createdBy && typeof r.createdBy === "object" && r.createdBy.username) ||
+      userMap.get(createdId) ||
+      "";
+
+    const updatedId = extractId(r.updatedBy);
+    const updatedUsername =
+      (r.updatedBy && typeof r.updatedBy === "object" && r.updatedBy.username) ||
+      userMap.get(updatedId) ||
+      "";
+
+    return {
+      ...r,
+      createdBy: createdUsername
+        ? { _id: createdId, username: createdUsername }
+        : r.createdBy || null,
+      updatedBy: updatedUsername
+        ? { _id: updatedId, username: updatedUsername }
+        : r.updatedBy || null
+    };
+  });
 }
 
 // List or search receipts (admin and user)
@@ -32,10 +96,13 @@ router.get("/", requireAuth, requireRole("admin", "user"), async (req, res, next
       ];
     }
 
-    const receipts = await Receipt.find(filter)
+    const rawReceipts = await Receipt.find(filter)
+      .populate("createdBy", "username")
+      .populate("updatedBy", "username")
       .sort({ year: -1, sequence: -1, createdAt: -1 })
       .lean();
 
+    const receipts = await resolveReceiptUsers(rawReceipts);
     return res.json({ receipts });
   } catch (err) {
     return next(err);
@@ -51,7 +118,7 @@ router.post("/", requireAuth, requireRole("admin", "user"), async (req, res, nex
     const amount = normalizeAmount(req.body.amount);
     const status = req.body.status === "Pending" ? "Pending" : "Paid";
     const parsedDate = req.body.receiptDate ? new Date(req.body.receiptDate) : new Date();
-    const createdBy = req.session?.user?.id;
+    const createdBy = getSessionUserId(req);
 
     if (!createdBy) {
       return res.status(401).json({ error: "Please sign in again." });
@@ -91,7 +158,13 @@ router.post("/", requireAuth, requireRole("admin", "user"), async (req, res, nex
       createdBy
     });
 
-    return res.status(201).json({ receipt: created });
+    const found = await Receipt.findById(created._id)
+      .populate("createdBy", "username")
+      .populate("updatedBy", "username")
+      .lean();
+
+    const [receipt] = await resolveReceiptUsers([found]);
+    return res.status(201).json({ receipt });
   } catch (err) {
     if (err?.code === 11000) {
       return res.status(409).json({ error: "Receipt number already exists. Please retry." });
@@ -106,6 +179,11 @@ router.patch("/:id", requireAuth, requireAdmin, async (req, res, next) => {
     const { id } = req.params;
     if (!mongoose.isValidObjectId(id)) {
       return res.status(400).json({ error: "Invalid receipt ID." });
+    }
+
+    const actorId = getSessionUserId(req);
+    if (!actorId) {
+      return res.status(401).json({ error: "Please sign in again." });
     }
 
     const updates = {};
@@ -153,17 +231,24 @@ router.patch("/:id", requireAuth, requireAdmin, async (req, res, next) => {
       return res.status(400).json({ error: "No valid fields to update." });
     }
 
+    updates.updatedBy = actorId;
+    updates.updatedAt = new Date();
+
     const updated = await Receipt.findByIdAndUpdate(
       id,
       { $set: updates },
       { new: true, runValidators: true }
-    );
+    )
+      .populate("createdBy", "username")
+      .populate("updatedBy", "username")
+      .lean();
 
     if (!updated) {
       return res.status(404).json({ error: "Receipt not found." });
     }
 
-    return res.json({ receipt: updated });
+    const [receipt] = await resolveReceiptUsers([updated]);
+    return res.json({ receipt });
   } catch (err) {
     if (err?.code === 11000) {
       return res.status(409).json({ error: "Duplicate receipt constraint conflict." });

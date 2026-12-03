@@ -157,6 +157,38 @@ function formatAmount(value) {
   return Number.isFinite(num) ? `₹${num.toFixed(2)}` : "";
 }
 
+function resolveUserDisplay(userOrString) {
+  if (!userOrString) return "";
+  if (typeof userOrString === "object") {
+    return String(userOrString.username || userOrString.name || userOrString.email || "").trim();
+  }
+  if (typeof userOrString === "string") {
+    return userOrString.trim();
+  }
+  return "";
+}
+
+function getReceiptCreatorName(receipt) {
+  if (!receipt) return "—";
+  return (
+    resolveUserDisplay(receipt.createdBy) ||
+    resolveUserDisplay(receipt.createdByUsername) ||
+    resolveUserDisplay(receipt.createdByName) ||
+    resolveUserDisplay(receipt.creatorName) ||
+    resolveUserDisplay(receipt.username) ||
+    "—"
+  );
+}
+
+function getReceiptUpdaterName(receipt) {
+  if (!receipt) return "";
+  return (
+    resolveUserDisplay(receipt.updatedBy) ||
+    resolveUserDisplay(receipt.updatedByUsername) ||
+    resolveUserDisplay(receipt.updatedByName) ||
+    ""
+  );
+}
 
 function openReceiptPreview(receipt) {
   if (!savedReceiptPanel || !receipt) return;
@@ -174,7 +206,6 @@ function openReceiptPreview(receipt) {
   savedReceiptPanel.hidden = false;
   savedReceiptPanel.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
-
 
 function openEditReceiptForm(receipt) {
   if (!isAdminUser() || !editReceiptForm || !receipt) return;
@@ -272,60 +303,104 @@ async function loadReceipts(query = "") {
 
     receiptListEl.innerHTML = "";
 
-    const responsiveWrapper = document.createElement("div");
-    responsiveWrapper.className = "table-responsive";
-
-    const table = document.createElement("table");
-    table.className = "receipt-table";
-
-    const thead = document.createElement("thead");
-    const headerRow = document.createElement("tr");
-    const headers = ["Receipt No", "Date", "Name", "Place", "Amount", "Status", "Actions"];
-    headers.forEach((label) => {
-      const th = document.createElement("th");
-      th.scope = "col";
-      th.textContent = label;
-      headerRow.append(th);
-    });
-    thead.append(headerRow);
-    table.append(thead);
-
-    const tbody = document.createElement("tbody");
     let totalAmount = 0;
-
     receipts.forEach((r) => {
       const numericAmount = Number(r.amount);
       if (Number.isFinite(numericAmount)) {
         totalAmount += numericAmount;
       }
+    });
 
-      const tr = document.createElement("tr");
+    const summaryBar = document.createElement("div");
+    summaryBar.className = "receipt-summary-bar";
+    const countLabel = receipts.length === 1 ? "1 receipt" : `${receipts.length} receipts`;
+    summaryBar.innerHTML = `
+      <span>Total (${countLabel})</span>
+      <strong>${formatAmount(totalAmount)}</strong>
+    `;
+    receiptListEl.append(summaryBar);
 
-      const tdNo = document.createElement("td");
-      tdNo.textContent = r.receiptNo || "—";
+    const cardsContainer = document.createElement("div");
+    cardsContainer.className = "receipt-cards";
 
-      const tdDate = document.createElement("td");
-      tdDate.textContent = formatDate(r.receiptDate) || "—";
+    receipts.forEach((r) => {
+      const card = document.createElement("article");
+      card.className = "receipt-card";
 
-      const tdName = document.createElement("td");
-      tdName.textContent = r.name || "—";
+      const header = document.createElement("div");
+      header.className = "receipt-card-header";
 
-      const tdPlace = document.createElement("td");
-      tdPlace.textContent = r.place || "—";
+      const titleGroup = document.createElement("div");
+      const noEl = document.createElement("strong");
+      noEl.className = "receipt-card-no";
+      noEl.textContent = r.receiptNo || "—";
 
-      const tdAmount = document.createElement("td");
-      tdAmount.textContent = formatAmount(r.amount) || "—";
+      const dateEl = document.createElement("span");
+      dateEl.className = "muted small receipt-card-date";
+      dateEl.textContent = formatDate(r.receiptDate) || "—";
 
-      const tdStatus = document.createElement("td");
+      titleGroup.append(noEl, dateEl);
+
       const statusBadge = document.createElement("span");
       const isPending = r.status === "Pending";
       statusBadge.className = `status-badge ${isPending ? "status-pending" : "status-paid"}`;
       statusBadge.textContent = r.status || "Paid";
-      tdStatus.append(statusBadge);
 
-      const tdActions = document.createElement("td");
+      header.append(titleGroup, statusBadge);
+
+      const body = document.createElement("div");
+      body.className = "receipt-card-body";
+
+      const nameRow = document.createElement("div");
+      nameRow.className = "receipt-card-row";
+      nameRow.innerHTML = `<span class="muted small">Name</span><strong></strong>`;
+      nameRow.querySelector("strong").textContent = r.name || "—";
+
+      const placeRow = document.createElement("div");
+      placeRow.className = "receipt-card-row";
+      placeRow.innerHTML = `<span class="muted small">Place</span><span></span>`;
+      placeRow.querySelector("span:last-child").textContent = r.place || "—";
+
+      const amountRow = document.createElement("div");
+      amountRow.className = "receipt-card-row";
+      amountRow.innerHTML = `<span class="muted small">Amount</span><strong class="receipt-card-amount"></strong>`;
+      amountRow.querySelector("strong").textContent = formatAmount(r.amount) || "—";
+
+      body.append(nameRow, placeRow, amountRow);
+
+      if (r.notes) {
+        const notesRow = document.createElement("div");
+        notesRow.className = "receipt-card-notes-row";
+
+        const notesLabel = document.createElement("span");
+        notesLabel.className = "muted small";
+        notesLabel.textContent = "Notes";
+
+        const notesEl = document.createElement("p");
+        notesEl.className = "receipt-card-notes";
+        notesEl.textContent = r.notes;
+
+        notesRow.append(notesLabel, notesEl);
+        body.append(notesRow);
+      }
+
+      const createdByRow = document.createElement("div");
+      createdByRow.className = "receipt-card-row receipt-card-created-by";
+      createdByRow.innerHTML = `<span class="muted small">Created by</span><span></span>`;
+      createdByRow.querySelector("span:last-child").textContent = getReceiptCreatorName(r);
+      body.append(createdByRow);
+
+      const updaterName = getReceiptUpdaterName(r);
+      if (updaterName) {
+        const updatedByRow = document.createElement("div");
+        updatedByRow.className = "receipt-card-row receipt-card-updated-by";
+        updatedByRow.innerHTML = `<span class="muted small">Updated by</span><span></span>`;
+        updatedByRow.querySelector("span:last-child").textContent = updaterName;
+        body.append(updatedByRow);
+      }
+
       const actions = document.createElement("div");
-      actions.className = "receipt-actions table-actions";
+      actions.className = "receipt-actions receipt-card-actions";
 
       const previewBtn = document.createElement("button");
       previewBtn.type = "button";
@@ -350,38 +425,11 @@ async function loadReceipts(query = "") {
         actions.append(modifyBtn, deleteBtn);
       }
 
-      tdActions.append(actions);
-      tr.append(tdNo, tdDate, tdName, tdPlace, tdAmount, tdStatus, tdActions);
-      tbody.append(tr);
+      card.append(header, body, actions);
+      cardsContainer.append(card);
     });
 
-    table.append(tbody);
-
-    const tfoot = document.createElement("tfoot");
-    const totalRow = document.createElement("tr");
-    totalRow.className = "table-total-row";
-
-    const tdTotalLabel = document.createElement("td");
-    tdTotalLabel.colSpan = 4;
-    const countLabel = receipts.length === 1 ? "1 receipt" : `${receipts.length} receipts`;
-    const labelStrong = document.createElement("strong");
-    labelStrong.textContent = `Total (${countLabel})`;
-    tdTotalLabel.append(labelStrong);
-
-    const tdTotalAmount = document.createElement("td");
-    const totalStrong = document.createElement("strong");
-    totalStrong.textContent = formatAmount(totalAmount);
-    tdTotalAmount.append(totalStrong);
-
-    const tdEmptyStatus = document.createElement("td");
-    const tdEmptyActions = document.createElement("td");
-
-    totalRow.append(tdTotalLabel, tdTotalAmount, tdEmptyStatus, tdEmptyActions);
-    tfoot.append(totalRow);
-    table.append(tfoot);
-
-    responsiveWrapper.append(table);
-    receiptListEl.append(responsiveWrapper);
+    receiptListEl.append(cardsContainer);
   } catch {
     receiptListEl.innerHTML = '<p class="message">Network error while loading receipts.</p>';
   }

@@ -2,7 +2,7 @@ const mongoose = require("mongoose");
 
 const receiptSchema = new mongoose.Schema({
   receiptNo: { type: String, required: true, unique: true, trim: true },
-  year: { type: Number, required: true, index: true },
+  year: { type: Number, required: true },
   sequence: { type: Number, required: true },
   receiptDate: { type: Date, required: true },
   name: { type: String, required: true, trim: true, maxlength: 120 },
@@ -12,7 +12,8 @@ const receiptSchema = new mongoose.Schema({
   notes: { type: String, trim: true, maxlength: 500, default: "" },
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", required: true },
   updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
-  createdAt: { type: Date, default: Date.now }
+  createdAt: { type: Date, default: Date.now },
+  updatedAt: { type: Date, default: null }
 });
 
 receiptSchema.index({ year: 1, sequence: 1 }, { unique: true });
